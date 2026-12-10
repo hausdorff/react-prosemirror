@@ -337,6 +337,11 @@ export function beforeInputPlugin() {
               break;
             }
             case "insertText": {
+              // Text can arrive without a keydown (an IME commit, the emoji
+              // picker, dictation, Android keyboards), so ProseMirror's
+              // keydown flush hasn't run. Read a caret move whose
+              // selectionchange hasn't fired yet before using the selection.
+              (view as ReactEditorView).domSel.onSelectionChange();
               const ranges = event.getTargetRanges();
               if (
                 ranges.length === 0 ||
