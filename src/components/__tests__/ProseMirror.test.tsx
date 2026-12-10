@@ -383,4 +383,17 @@ describe("ProseMirror", () => {
     expect(firstFocusHandlerCalled).toBe(0);
     expect(secondFocusHandlerCalled).toBe(1);
   });
+
+  // In Firefox, typing a character that isn't on the keyboard layout fires
+  // compositionstart, the DOM insert, and compositionend in one dispatch.
+  it("keeps text from a composition that commits in one step", async () => {
+    const { view } = tempEditor({ doc: doc(p("ab<a>xy")) });
+    view.focus();
+
+    await userEvent.keyboard("é");
+    await userEvent.keyboard("è");
+
+    expect(view.state.doc).toEqualNode(doc(p("abéèxy")));
+    expect(view.state.selection.from).toBe(5);
+  });
 });

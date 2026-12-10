@@ -447,6 +447,36 @@ describe("EditorView composition", () => {
     expect(pm.state.doc).toEqualNode(doc(p("ab")));
   });
 
+  it("drops the composed text when the user cancels a composition", async () => {
+    const { view: pm } = tempEditor({ doc: doc(p("ab<a>xy")) });
+
+    pm.focus();
+
+    await cdp().send("Input.imeSetComposition", {
+      text: "c",
+      selectionStart: 1,
+      selectionEnd: 1,
+    });
+    await cdp().send("Input.imeSetComposition", {
+      text: "cd",
+      selectionStart: 2,
+      selectionEnd: 2,
+    });
+    await cdp().send("Input.imeSetComposition", {
+      text: "",
+      selectionStart: 0,
+      selectionEnd: 0,
+    });
+
+    expect(pm.composing).toBe(false);
+    expect(pm.state.doc).toEqualNode(doc(p("abxy")));
+    expect(pm.dom.textContent).toBe("abxy");
+
+    await cdp().send("Input.insertText", { text: "z" });
+
+    expect(pm.state.doc).toEqualNode(doc(p("abzxy")));
+  });
+
   it("cancels composition when a change fully overlaps with it", async () => {
     const { view: pm } = tempEditor({
       doc: doc(p("one"), p("two<a>"), p("three")),
