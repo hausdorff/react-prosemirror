@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 import { render, screen } from "@testing-library/react";
-import { userEvent } from "@vitest/browser/context";
+import { cdp, server, userEvent } from "@vitest/browser/context";
 import { Schema } from "prosemirror-model";
 import { EditorState, Plugin } from "prosemirror-state";
 import {
@@ -383,4 +383,39 @@ describe("ProseMirror", () => {
     expect(firstFocusHandlerCalled).toBe(0);
     expect(secondFocusHandlerCalled).toBe(1);
   });
+
+  // Input.insertText is CDP-only. It inserts text with no keydown, like an
+  // IME commit, the emoji picker, dictation, or an Android soft keyboard.
+  it.runIf(server.browser === "chromium")(
+    "inserts text at the browser's caret before its selectionchange arrives",
+    async () => {
+      const { view } = tempEditor({ doc: doc(p("one"), p("two<a>")) });
+      view.focus();
+
+      const holdSelectionChange = (event: Event) => {
+        event.stopImmediatePropagation();
+      };
+      window.addEventListener("selectionchange", holdSelectionChange, true);
+      try {
+        await userEvent.keyboard("{ArrowUp}");
+        const domSelection = document.getSelection()!;
+        expect(
+          view.posAtDOM(domSelection.focusNode!, domSelection.focusOffset)
+        ).toBe(4);
+        expect(view.state.selection.from).toBe(9);
+
+        await cdp().send("Input.insertText", { text: "X" });
+        await cdp().send("Input.insertText", { text: "Y" });
+      } finally {
+        window.removeEventListener(
+          "selectionchange",
+          holdSelectionChange,
+          true
+        );
+      }
+
+      expect(view.state.doc).toEqualNode(doc(p("oneXY"), p("two")));
+      expect(view.state.selection.from).toBe(6);
+    }
+  );
 });
