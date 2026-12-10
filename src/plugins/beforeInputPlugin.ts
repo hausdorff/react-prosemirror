@@ -101,16 +101,18 @@ export function beforeInputPlugin() {
   let preCompositionSnapshot: Fragment | null = null;
 
   function teardownComposition(view: ReactEditorView) {
-    view.input.composing = false;
-
     if (observer) {
+      // A composition can start and commit within one event dispatch (Firefox
+      // does this for characters missing from the keyboard layout), before the
+      // observer callback has run. Flush its records while still composing, so
+      // that ProseMirror sets compositionNode for the committed text.
+      view.domObserver.queue.push(...observer.takeRecords());
+      view.domObserver.flush();
+
       if (
-        view.input.compositionNode &&
-        view.dom.contains(view.input.compositionNode)
+        !view.input.compositionNode ||
+        !view.dom.contains(view.input.compositionNode)
       ) {
-        view.domObserver.queue.push(...observer.takeRecords());
-        view.domObserver.flush();
-      } else {
         const freezeFrom = reactKeysPluginKey.getState(view.state)?.freezeFrom;
         const frozenNode =
           freezeFrom == null ? null : view.state.doc.nodeAt(freezeFrom);
@@ -137,6 +139,7 @@ export function beforeInputPlugin() {
       observer = null;
     }
 
+    view.input.composing = false;
     view.input.compositionEndedAt = Date.now();
     view.input.compositionNode = null;
     view.input.compositionNodes = [];
